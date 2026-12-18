@@ -187,11 +187,28 @@ while IFS=';' read -r raw_login raw_nom raw_prenom raw_groupe || [[ -n "${raw_lo
         echo "[SIMULATION] chpasswd (mot de passe aléatoire) + chage -d 0 \"$login\" + chmod 700 \"/home/$login\""
         CREATED=$((CREATED + 1))
     else
-        useradd -m -s /bin/bash -c "$prenom $nom" -g "$groupe" "$login"
-        password=$(openssl rand -base64 12)
-        echo "${login}:${password}" | chpasswd
-        chage -d 0 "$login"
-        chmod 700 "/home/${login}"
+        if useradd -m -s /bin/bash -c "$prenom $nom" -g "$groupe" "$login" 2>/dev/null; then
+    if password=$(openssl rand -base64 12) \
+       && echo "${login}:${password}" | chpasswd \
+       && chage -d 0 "$login" \
+       && chmod 700 "/home/${login}"; then
+        # Sauvegarde du secret (jamais dans le journal !)
+        echo "${login};${password}" >> "$PASS_FILE"
+        log_msg "INFO" "Compte créé : $login (groupe: $groupe)"
+        echo "[CRÉÉ] $login ($prenom $nom) -> groupe $groupe"
+        CREATED=$((CREATED + 1))
+    else
+        echo "[ERREUR] Échec de configuration du mot de passe/droits pour '$login'." >&2
+        log_msg "ERROR" "Échec mot de passe/droits pour : $login"
+        ERRORS=$((ERRORS + 1))
+        continue
+    fi
+else
+    echo "[ERREUR] Échec de la création du compte '$login'." >&2
+    log_msg "ERROR" "Échec useradd pour : $login"
+    ERRORS=$((ERRORS + 1))
+    continue
+fi
 
         # Sauvegarde du secret (jamais dans le journal !)
         echo "${login};${password}" >> "$PASS_FILE"
